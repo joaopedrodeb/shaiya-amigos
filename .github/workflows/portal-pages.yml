@@ -1,0 +1,47 @@
+name: Publish Shaiya Amigos portal
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "site/**"
+      - ".github/workflows/portal-pages.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: github-pages
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Generate public portal configuration
+        env:
+          API_URL: ${{ vars.SHAIYA_PORTAL_API_URL }}
+          MANAGER_AUTH_URL: ${{ vars.SHAIYA_PORTAL_AUTH_URL }}
+        run: |
+          node -e 'const fs=require("node:fs"); const c={apiUrl:process.env.API_URL||"",managerAuthUrl:process.env.MANAGER_AUTH_URL||""}; for(const [k,v] of Object.entries(c)){if(v){const u=new URL(v);if(u.protocol!=="https:")throw new Error(`${k} must use HTTPS`);if(k==="managerAuthUrl"&&(u.pathname!=="/"||u.search||u.hash))throw new Error("managerAuthUrl must be an HTTPS origin without a path")}} fs.writeFileSync("site/config.js",`window.SHAIYA_PORTAL_CONFIG = ${JSON.stringify(c)};\n`)'
+
+      - name: Configure GitHub Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload site
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+
+      - name: Deploy site
+        id: deployment
+        uses: actions/deploy-pages@v4
