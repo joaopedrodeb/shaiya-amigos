@@ -3,7 +3,6 @@
 
   const config = window.SHAIYA_PORTAL_CONFIG || {};
   const apiUrl = (config.apiUrl || "").replace(/\/+$/, "");
-  const managerAuthUrl = (config.managerAuthUrl || "").replace(/\/+$/, "");
   let statusNode = document.querySelector("#manager-status");
   const root = document.querySelector("#manager-root");
   const tokenKey = "shaiya-manager-access-token";
@@ -18,7 +17,7 @@
   };
 
   function authReady() {
-    return Boolean(apiUrl && managerAuthUrl);
+    return Boolean(apiUrl.startsWith("https://"));
   }
 
   function showLogin(status = "", error = false) {
@@ -27,7 +26,7 @@
     panel.append(
       el("p", "Acesso reservado", "eyebrow"),
       el("h1", "Shaiya Amigos"),
-      el("p", "Entre com a conta GM do jogo para revisar pedidos e manter o link de download.")
+      el("p", "Entre com uma conta GM ativa do jogo para revisar pedidos e manter o link de download.")
     );
     const form = el("form", undefined, "manager-login-form");
     const usernameLabel = el("label", "Login da conta GM");
@@ -72,10 +71,10 @@
     const form = event.currentTarget;
     const username = form.querySelector('[name="username"]').value;
     const password = form.querySelector('[name="password"]').value;
-    const submit = form.querySelector("button[type=submit]");
+    const submit = form.querySelector('button[type="submit"]');
     submit.disabled = true;
     try {
-      const response = await fetch(`${managerAuthUrl}/login`, {
+      const response = await fetch(`${apiUrl}/manager/login`, {
         method: "POST",
         headers: { Accept: "application/json", "Content-Type": "application/json" },
         body: JSON.stringify({ username, password }),
@@ -84,7 +83,9 @@
         redirect: "error"
       });
       const result = await response.json();
-      if (!response.ok || !result.token) throw new Error(result.message || "Não foi possível entrar.");
+      if (!response.ok || !result.token) {
+        throw new Error(result.message || "Não foi possível entrar.");
+      }
       token = result.token;
       sessionStorage.setItem(tokenKey, token);
       makeShell();
@@ -139,20 +140,21 @@
     const logout = el("button", "Sair", "button button-outline");
     logout.type = "button";
     logout.addEventListener("click", async () => {
-      const oldToken = token;
+      const activeToken = token;
       sessionStorage.removeItem(tokenKey);
       token = "";
+      logout.disabled = true;
       let logoutMessage = "";
       try {
-        const response = await fetch(`${managerAuthUrl}/logout`, {
+        const response = await fetch(`${apiUrl}/manager/logout`, {
           method: "POST",
-          headers: { Authorization: `Bearer ${oldToken}` },
+          headers: { Authorization: `Bearer ${activeToken}` },
           cache: "no-store",
           credentials: "omit",
           redirect: "error"
         });
         if (!response.ok) throw new Error("logout request failed");
-      } catch (_error) {
+      } catch {
         logoutMessage = "Sessão removida deste navegador; não foi possível revogá-la no servidor.";
       }
       showLogin(logoutMessage, Boolean(logoutMessage));

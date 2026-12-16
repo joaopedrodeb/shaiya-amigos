@@ -1,23 +1,24 @@
 # Shaiya Amigos
 
-Frontend estático público do portal Shaiya Amigos, publicado pelo GitHub Pages
-a partir da raiz da branch `main`.
+Portal público: https://joaopedrodeb.github.io/shaiya-amigos/.
+O GitHub Pages publica a raiz da branch `main`.
 
-## Estado da integração
+`/manager/` usa login e senha de uma conta GM ativa do jogo. O navegador conversa
+apenas com a API HTTPS da AWS. A API verifica cada operação administrativa no
+autenticador GX com validação TLS pela CA privada do serviço. Sessões duram
+15 minutos; Sair revoga a sessão no servidor.
 
-O site ainda não está conectado à API AWS nem ao serviço HTTPS de autenticação
-GM. Enquanto essas integrações não forem configuradas, os formulários de
-solicitação e o login administrativo permanecem desativados; o site não coleta
-nem envia dados.
+Após implantar a stack do projeto adjacente `shaiya-gx-aws`, configure:
 
-Depois de implantar o backend e disponibilizar o serviço de autenticação por
-HTTPS, atualize as URLs em `config.js`:
+```js
+window.SHAIYA_PORTAL_CONFIG = { apiUrl: "https://API.execute-api.us-east-2.amazonaws.com" };
+```
 
-| Variável | Valor |
-|---|---|
-| `SHAIYA_PORTAL_API_URL` | URL HTTPS da API de solicitações |
-| `SHAIYA_PORTAL_AUTH_URL` | origem HTTPS pública do serviço de autenticação GX |
+O GM aprova pedidos; o jogador consulta seu protocolo e código privado e define
+a própria senha. O worker cria uma conta comum no jogo. O painel nunca recebe
+a senha do jogador. Também permite recusar pedidos, repetir tentativas com falha
+e alterar o link HTTPS de download.
 
-As URLs são públicas. Nunca coloque senhas, tokens ou credenciais AWS neste
-repositório. O domínio `github.io` hospeda somente os arquivos estáticos e não
-substitui o endpoint HTTPS do serviço GX.
+Senhas, tokens, chaves privadas e credenciais AWS não devem entrar no Git.
+O endereço da API é público. Consulte `shaiya-gx-aws/docs/portal.md` para implantar
+e criar uma conta GM.
