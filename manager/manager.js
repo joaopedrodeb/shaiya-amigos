@@ -9,6 +9,8 @@
   let token = sessionStorage.getItem(tokenKey) || "";
   let selectedRequest = null;
   let currentStatus = "PENDING";
+  let navigation = 0;
+  let listTimer;
 
   const message = (text, error = false) => {
     if (!statusNode) return;
@@ -98,7 +100,10 @@
   }
 
   async function api(path, options = {}) {
-    const response = await fetch(`${apiUrl}${path}`, {
+    let response;
+    for (let attempt = 0; attempt < 3; attempt++) {
+      try {
+        response = await fetch(`${apiUrl}${path}`, {
       ...options,
       headers: {
         Accept: "application/json",
@@ -109,8 +114,19 @@
       cache: "no-store",
       credentials: "omit",
       redirect: "error"
-    });
-    const data = await response.json();
+        });
+      } catch (error) {
+        if ((options.method || "GET") !== "GET" || attempt === 2) {
+          throw new Error("Não foi possível conectar à API. Tente novamente em instantes.");
+        }
+      }
+      if (response && response.status !== 429) break;
+      if ((options.method || "GET") !== "GET" || attempt === 2) {
+        throw new Error("Muitas solicitações. Aguarde alguns segundos e tente novamente.");
+      }
+      await new Promise(resolve => setTimeout(resolve, 1000 * (attempt + 1)));
+    }
+    const data = await response.json().catch(() => ({}));
     if (response.status === 401 || response.status === 403) {
       sessionStorage.removeItem(tokenKey);
       token = "";
@@ -129,6 +145,8 @@
   }
 
   function makeShell() {
+    navigation++;
+    clearTimeout(listTimer);
     root.replaceChildren();
     const header = el("header", undefined, "manager-header");
     const heading = document.createElement("div");
@@ -178,17 +196,27 @@
       button.type = "button";
       button.setAttribute("aria-selected", String(value === currentStatus));
       button.addEventListener("click", () => {
+        if (button.getAttribute("aria-selected") === "true") return;
         currentStatus = value;
         selectedRequest = null;
         for (const tab of tabs.children) tab.setAttribute("aria-selected", String(tab === button));
-        loadRequests(list, detail);
+        const version = ++navigation;
+        clearTimeout(listTimer);
+        list.replaceChildren(el("p", "Carregando pedidos…", "empty-state"));
+        detail.replaceChildren(el("p", "Selecione um pedido para revisar.", "empty-state"));
+        listTimer = setTimeout(() => loadRequests(list, detail, version), 250);
       });
       tabs.append(button);
     }
     const downloadTab = el("button", "Link de download");
     downloadTab.type = "button";
     downloadTab.addEventListener("click", () => {
+      if (downloadTab.getAttribute("aria-selected") === "true") return;
+      clearTimeout(listTimer);
+      navigation++;
       for (const tab of tabs.children) tab.setAttribute("aria-selected", String(tab === downloadTab));
+      list.hidden = true;
+      detail.style.gridColumn = "1 / -1";
       showDownloadEditor(detail);
     });
     tabs.append(downloadTab);
@@ -197,11 +225,14 @@
     loadRequests(list, detail);
   }
 
-  async function loadRequests(list, detail) {
+  async function loadRequests(list, detail, version = navigation) {
+    list.hidden = false;
+    detail.style.gridColumn = "";
     list.replaceChildren(el("p", "Carregando pedidos…", "empty-state"));
     detail.replaceChildren(el("p", "Selecione um pedido para revisar.", "empty-state"));
     try {
       const data = await api(`/manager/requests?status=${encodeURIComponent(currentStatus)}`);
+      if (version !== navigation) return;
       list.replaceChildren();
       if (!data.requests.length) {
         list.append(el("p", "Nenhum pedido nesta categoria.", "empty-state"));
@@ -217,14 +248,17 @@
           for (const child of list.children) child.setAttribute("aria-current", String(child === row));
           try {
             const full = await api(`/manager/requests/${encodeURIComponent(request.requestId)}`);
+            if (version !== navigation || selectedRequest !== request.requestId) return;
             showRequest(detail, full.request);
           } catch (error) {
+            if (version !== navigation) return;
             detail.replaceChildren(el("p", error.message, "error"));
           }
         });
         list.append(row);
       }
     } catch (error) {
+      if (version !== navigation) return;
       list.replaceChildren(el("p", error.message, "error"));
     }
   }
@@ -307,13 +341,16 @@
   }
 
   async function showDownloadEditor(detail) {
+    const version = navigation;
     detail.replaceChildren(el("p", "Link público", "eyebrow"), el("h2", "Download"));
     try {
       const data = await api("/manager/download");
+      if (version !== navigation) return;
       const form = el("form", undefined, "download-settings");
       const titleLabel = el("label", "Texto do botão");
       const title = document.createElement("input");
       title.name = "title";
+      title.required = true;
       title.maxLength = 80;
       title.value = data.title || "Ir para o download";
       titleLabel.append(title);
@@ -321,6 +358,7 @@
       const url = document.createElement("input");
       url.name = "url";
       url.type = "url";
+      url.required = true;
       url.maxLength = 2048;
       url.placeholder = "https://...";
       url.value = data.downloadUrl || "";
@@ -345,7 +383,12 @@
       });
       detail.append(form);
     } catch (error) {
+      if (version !== navigation) return;
       detail.append(el("p", error.message, "error"));
+      const retry = el("button", "Tentar novamente", "button button-outline");
+      retry.type = "button";
+      retry.addEventListener("click", () => showDownloadEditor(detail));
+      detail.append(retry);
     }
   }
 
