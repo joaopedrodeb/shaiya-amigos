@@ -8,7 +8,7 @@
   const tokenKey = "shaiya-manager-access-token";
   let token = sessionStorage.getItem(tokenKey) || "";
   let selectedRequest = null;
-  let currentStatus = "PENDING";
+  let currentStatus = "DASHBOARD";
   let navigation = 0;
   let listTimer;
 
@@ -184,6 +184,26 @@
     tabs.setAttribute("aria-label", "Ferramentas de gerenciamento");
     const list = el("div", undefined, "panel manager-list");
     const detail = el("div", undefined, "panel manager-detail");
+    function openTool(value, render, button) {
+      clearTimeout(listTimer);
+      navigation++;
+      currentStatus = value;
+      for (const tab of tabs.children) tab.setAttribute("aria-selected", String(tab === button));
+      list.hidden = true;
+      detail.style.gridColumn = "1 / -1";
+      render(detail);
+    }
+    for (const [label, value, render] of [
+      ["Visão geral", "DASHBOARD", showDashboard],
+      ["Relatórios e catálogos", "REPORTS", showReports],
+      ["Avisos aos jogadores", "ANNOUNCEMENT", showAnnouncementEditor]
+    ]) {
+      const button = el("button", label);
+      button.type = "button";
+      button.setAttribute("aria-selected", String(value === currentStatus));
+      button.addEventListener("click", () => openTool(value, render, button));
+      tabs.append(button);
+    }
     for (const [label, value] of [
       ["Pendentes", "PENDING"],
       ["Aprovados", "APPROVED"],
@@ -214,6 +234,7 @@
       if (downloadTab.getAttribute("aria-selected") === "true") return;
       clearTimeout(listTimer);
       navigation++;
+      currentStatus = "DOWNLOAD";
       for (const tab of tabs.children) tab.setAttribute("aria-selected", String(tab === downloadTab));
       list.hidden = true;
       detail.style.gridColumn = "1 / -1";
@@ -222,7 +243,11 @@
     tabs.append(downloadTab);
     main.append(tabs, list, detail);
     root.append(header, main);
-    loadRequests(list, detail);
+    if (["DASHBOARD", "REPORTS", "ANNOUNCEMENT", "DOWNLOAD"].includes(currentStatus)) {
+      list.hidden = true;
+      detail.style.gridColumn = "1 / -1";
+      ({ DASHBOARD: showDashboard, REPORTS: showReports, ANNOUNCEMENT: showAnnouncementEditor, DOWNLOAD: showDownloadEditor })[currentStatus](detail);
+    } else loadRequests(list, detail);
   }
 
   async function loadRequests(list, detail, version = navigation) {
@@ -390,6 +415,180 @@
       retry.addEventListener("click", () => showDownloadEditor(detail));
       detail.append(retry);
     }
+  }
+
+  function dateLabel(value) {
+    if (!value) return "Não informado";
+    const parsed = new Date(value.includes("T") ? value : value.replace(" ", "T") + "Z");
+    return Number.isNaN(parsed.getTime()) ? value : parsed.toLocaleString("pt-BR");
+  }
+
+  function table(headers, rows) {
+    const wrapper = el("div", undefined, "report-table-wrap");
+    const node = el("table", undefined, "report-table");
+    const head = el("thead");
+    const heading = el("tr");
+    for (const label of headers) { const cell = el("th", label); cell.scope = "col"; heading.append(cell); }
+    head.append(heading);
+    const body = el("tbody");
+    for (const values of rows) {
+      const row = el("tr");
+      for (const value of values) { const cell = el("td"); cell.append(value instanceof Node ? value : document.createTextNode(String(value ?? "—"))); row.append(cell); }
+      body.append(row);
+    }
+    node.append(head, body);
+    wrapper.append(node);
+    return wrapper;
+  }
+
+  async function showDashboard(detail) {
+    const version = navigation;
+    detail.replaceChildren(el("p", "Administração", "eyebrow"), el("h2", "Visão geral"));
+    const output = el("div");
+    const refresh = el("button", "Atualizar dados", "button button-outline");
+    refresh.type = "button";
+    refresh.addEventListener("click", () => showDashboard(detail));
+    detail.append(refresh, output);
+    refresh.disabled = true;
+    try {
+      const data = await api("/manager/dashboard");
+      if (version !== navigation) return;
+      const info = data.overview;
+      if (data.stale) output.append(el("p", "Coleta atrasada ou indisponível. Os números abaixo podem estar desatualizados.", "error"));
+      output.append(el("p", `Última coleta: ${dateLabel(data.updatedAt)}. Atualização da coleta a cada 2 minutos.`));
+      if (info) {
+        const cards = el("div", undefined, "metric-grid");
+        for (const [label, value] of [["Contas conectadas", info.onlineCount], ["Contas cadastradas", info.accounts], ["Personagens ativos", info.characters], ["Itens no catálogo", info.items], ["Mobs no catálogo", info.mobs]]) {
+          const card = el("article", undefined, "metric-card");
+          card.append(el("strong", String(value)), el("span", label)); cards.append(card);
+        }
+        output.append(cards, el("h3", "Serviços"));
+        const names = { "gx-login": "Login", "gx-world": "Mundo", "gx-portal-auth": "Autenticação GM", "gx-account-worker": "Criação de contas" };
+        output.append(table(["Serviço", "Estado na última coleta"], Object.entries(info.services || {}).map(([name, state]) => [names[name] || name, state === "active" ? "Disponível" : `Atenção: ${state}`])));
+        output.append(el("h3", "Contas conectadas"), el("p", info.characterScope, "muted"));
+        output.append(info.online.length ? table(["ID da conta", "Login", "Conectada desde"], info.online.map(row => [row.id, row.login, dateLabel(row.loginAt)])) : el("p", "Nenhuma conta conectada na última coleta."));
+        if (info.livePlayers) {
+          output.append(el("h3", "Personagens no mundo"), el("p", `Estado observado em ${dateLabel(info.liveUpdatedAt)}.`));
+          output.append(table(["ID", "Personagem", "Nível", "Mapa", "X/Z", "Última solicitação"], info.livePlayers.map(row => [row.id, row.name, row.level, row.mapId, `${row.x.toFixed(1)}/${row.z.toFixed(1)}`, row.lastActivity ? `${row.lastActivity.message} · ${dateLabel(row.lastActivity.at)}` : "Sem atividade recente registrada"])));
+        }
+        output.append(el("p", info.activityScope, "muted"));
+      } else output.append(el("p", "Aguardando a primeira coleta do servidor."));
+      output.append(el("h3", "Pedidos de cadastro"));
+      const labels = { PENDING: "Pendentes", APPROVED: "Aprovados", PROVISIONING: "Em criação", CREATED: "Concluídos", REJECTED: "Recusados", FAILED: "Falhas" };
+      output.append(table(["Situação", "Quantidade"], Object.entries(data.requests).map(([status, row]) => [labels[status], `${row.count}${row.complete ? "" : "+"}`])));
+    } catch (error) { if (version === navigation) output.append(el("p", error.message, "error")); }
+    finally { refresh.disabled = false; }
+  }
+
+  function showReports(detail) {
+    const version = navigation;
+    let sequence = 0;
+    let timer;
+    let page = 1;
+    detail.replaceChildren(el("p", "Consulta administrativa", "eyebrow"), el("h2", "Relatórios e catálogos"));
+    const form = el("form", undefined, "report-filters");
+    const selectLabel = el("label", "Relatório");
+    const select = el("select");
+    select.setAttribute("aria-label", "Relatório");
+    for (const [value, label] of [["characters", "Personagens"], ["accounts", "Contas"], ["activity", "Histórico de acessos"], ["items", "Itens"], ["mobs", "Mobs e locais"]]) { const option = el("option", label); option.value = value; select.append(option); }
+    selectLabel.append(select);
+    const searchLabel = el("label", "Nome, login, nível ou ID (#123 para ID exato)");
+    const search = el("input"); search.type = "search"; search.maxLength = 100; searchLabel.append(search);
+    const onlineLabel = el("label", "Somente contas conectadas"); const online = el("input"); online.type = "checkbox"; onlineLabel.prepend(online);
+    const submit = el("button", "Consultar", "button button-gold"); submit.type = "submit";
+    form.append(selectLabel, searchLabel, onlineLabel, submit);
+    const output = el("div"); output.setAttribute("aria-live", "polite");
+    detail.append(form, output);
+    async function load() {
+      clearTimeout(timer);
+      const request = ++sequence;
+      const dataset = select.value;
+      submit.disabled = true;
+      output.replaceChildren(el("p", "Carregando relatório…"));
+      try {
+        const params = new URLSearchParams({ dataset, q: search.value, page: String(page) });
+        if (online.checked) params.set("online", "true");
+        const data = await api(`/manager/reports?${params}`);
+        if (version !== navigation || request !== sequence) return;
+        output.replaceChildren(el("p", `${data.total} resultados · coleta: ${dateLabel(data.updatedAt)}`), el("p", data.scope, "muted"));
+        const columns = {
+          characters: [["id", "ID"], ["name", "Personagem"], ["accountId", "ID da conta"], ["login", "Login"], ["level", "Nível"], ["job", "Classe (ID)"], ["mapId", "Mapa salvo"], ["gold", "Ouro salvo"]],
+          accounts: [["id", "ID da conta"], ["login", "Login"], ["characters", "Personagens"], ["status", "Status (ID)"], ["createdAt", "Cadastro"]],
+          activity: [["id", "ID do registro"], ["at", "Quando"], ["accountId", "ID da conta"], ["login", "Login"], ["message", "Atividade"]],
+          items: [["id", "ItemID"], ["rowId", "RowID"], ["name", "Item"], ["type", "Tipo"], ["typeId", "TypeID"], ["level", "Nível mínimo"], ["grade", "Grade"]],
+          mobs: [["id", "MobID"], ["rowId", "RowID"], ["name", "Mob"], ["level", "Nível"], ["hp", "HP"], ["exp", "Experiência"]]
+        }[dataset];
+        const records = data.records.map(record => {
+          const values = columns.map(([key]) => ["at", "createdAt"].includes(key) ? dateLabel(record[key]) : record[key]);
+          const details = el("details"); details.append(el("summary", "Ver detalhes"));
+          if (dataset === "characters") details.append(el("p", `Raça: ${record.race} · Modo: ${record.mode} · X/Z salvos: ${record.x}/${record.z} · Kills/mortes: ${record.kills}/${record.deaths} · Conta ${record.accountOnline ? "conectada" : "desconectada"} · Moderação: ${record.moderator ? "sim" : "não"}`));
+          if (dataset === "accounts") details.append(el("p", `Conta ${record.online ? "conectada" : "desconectada"} · Moderação: ${record.moderator ? "sim" : "não"}`));
+          if (dataset === "mobs") {
+            details.append(el("p", "Centros aproximados das áreas de nascimento; X/Z nas coordenadas internas do servidor."));
+            details.append(record.locations.length ? table(["Mapa (ID)", "Quantidade", "X", "Z"], record.locations.map(row => [row.mapId, row.count, row.x, row.z])) : el("p", "Sem área de nascimento nos mapas consultados."));
+            details.append(el("p", `Grades de drop configuradas: ${record.drops.map(drop => `${drop.grade} (taxa bruta ${drop.rate})`).join(", ") || "nenhuma"}.`));
+          }
+          if (dataset === "items") {
+            details.append(el("p", `Compra/venda (definição): ${record.buy}/${record.sell} · Slots: ${record.slots} · Facção (ID): ${record.country}`));
+            details.append(el("p", "Mobs associados pela grade de drop. Consulte o mob para ver os mapas; não inclui todas as regras globais."));
+            const links = el("div", undefined, "catalog-links");
+            for (const id of record.mobIdsByGrade) { const button = el("button", `Mob #${id}`); button.type = "button"; button.addEventListener("click", () => { select.value = "mobs"; search.value = `#${id}`; online.checked = false; page = 1; load(); }); links.append(button); }
+            details.append(links.childNodes.length ? links : el("p", "Sem vínculo direto por grade; pode vir de outras fontes."));
+          }
+          if (dataset !== "activity") values.push(details);
+          return values;
+        });
+        const headers = columns.map(([, label]) => label); if (dataset !== "activity") headers.push("Detalhes");
+        output.append(records.length ? table(headers, records) : el("p", "Nenhum resultado encontrado."));
+        const controls = el("div", undefined, "manager-actions");
+        for (const [label, delta] of [["Anterior", -1], ["Próxima", 1]]) { const button = el("button", label, "button button-outline"); button.type = "button"; button.disabled = delta < 0 ? page <= 1 : page * data.pageSize >= data.total; button.addEventListener("click", () => { page += delta; load(); }); controls.append(button); }
+        controls.append(el("span", `Página ${page} de ${Math.max(1, Math.ceil(data.total / data.pageSize))}`));
+        const csv = el("button", "Exportar esta página (CSV)", "button button-outline"); csv.type = "button";
+        csv.addEventListener("click", () => {
+          const escape = value => { let text = String(value ?? ""); if (/^[=+@\-\t\r\n]/.test(text)) text = "'" + text; return `"${text.replaceAll('"', '""')}"`; };
+          const lines = [columns.map(([, label]) => label), ...data.records.map(record => columns.map(([key]) => record[key]))];
+          const url = URL.createObjectURL(new Blob(["\uFEFF" + lines.map(row => row.map(escape).join(";")).join("\r\n")], { type: "text/csv;charset=utf-8" }));
+          const link = el("a"); link.href = url; link.download = `shaiya-${dataset}-pagina-${page}.csv`; link.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
+        });
+        controls.append(csv); output.append(controls);
+      } catch (error) { if (version === navigation && request === sequence) output.replaceChildren(el("p", error.message, "error")); }
+      finally { if (request === sequence) submit.disabled = false; }
+    }
+    form.addEventListener("submit", event => { event.preventDefault(); page = 1; load(); });
+    select.addEventListener("change", () => { online.disabled = !["accounts", "characters"].includes(select.value); page = 1; load(); });
+    online.addEventListener("change", () => { page = 1; load(); });
+    search.addEventListener("input", () => { clearTimeout(timer); timer = setTimeout(() => { if (version === navigation) { page = 1; load(); } }, 500); });
+    load();
+  }
+
+  async function showAnnouncementEditor(detail) {
+    const version = navigation;
+    detail.replaceChildren(el("p", "Comunicação pública", "eyebrow"), el("h2", "Quadro de avisos"));
+    try {
+      const data = await api("/manager/announcement");
+      if (version !== navigation) return;
+      const notice = data.announcement;
+      const form = el("form", undefined, "download-settings");
+      const fields = {};
+      for (const [key, label, tag, limit] of [["title", "Título", "input", 100], ["message", "Mensagem aos jogadores", "textarea", 2000]]) {
+        const fieldLabel = el("label", label); const input = el(tag); input.maxLength = limit; input.value = notice[key] || ""; fieldLabel.append(input); form.append(fieldLabel); fields[key] = input;
+      }
+      const kindLabel = el("label", "Tipo de aviso"); const kind = el("select");
+      for (const [value, label] of [["information", "Informação"], ["update", "Atualização"], ["maintenance", "Manutenção"], ["unavailable", "Serviço indisponível"]]) { const option = el("option", label); option.value = value; kind.append(option); }
+      kind.value = notice.kind; kindLabel.append(kind);
+      const publishedLabel = el("label", "Exibir no portal para os jogadores"); const published = el("input"); published.type = "checkbox"; published.checked = notice.published; publishedLabel.prepend(published);
+      const preview = el("section", undefined, "announcement-preview");
+      const renderPreview = () => preview.replaceChildren(el("strong", fields.title.value || "Prévia do título"), el("p", fields.message.value || "Prévia da mensagem"));
+      for (const field of Object.values(fields)) field.addEventListener("input", renderPreview); renderPreview();
+      const save = el("button", "Salvar aviso", "button button-gold"); save.type = "submit";
+      const feedback = el("p"); feedback.setAttribute("role", "status");
+      form.append(kindLabel, publishedLabel, preview, save, feedback);
+      form.addEventListener("submit", async event => { event.preventDefault(); save.disabled = true; try {
+        const result = await api("/manager/announcement", { method: "PUT", body: JSON.stringify({ title: fields.title.value, message: fields.message.value, kind: kind.value, published: published.checked }) });
+        feedback.textContent = result.message; feedback.className = "notice";
+      } catch (error) { feedback.textContent = error.message; feedback.className = "error"; } finally { save.disabled = false; } });
+      detail.append(el("p", "Texto simples, sem HTML. O aviso aparece no portal após salvar com a opção de exibição marcada."), form);
+    } catch (error) { if (version === navigation) detail.append(el("p", error.message, "error")); }
   }
 
   async function initialize() {

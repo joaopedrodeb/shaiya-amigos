@@ -122,3 +122,26 @@ label small { color: #958e7b; font-size: .76rem; }
   .manager-main { grid-template-columns: 1fr; }
   .manager-tabs { grid-column: auto; }
 }
+/* Administrative reporting and public notices. */
+.metric-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 1rem; margin: 1.5rem 0; }
+.metric-card { border: 1px solid #655735; padding: 1.2rem; display: flex; flex-direction: column; gap: .5rem; }
+.metric-card strong { font-size: 2rem; color: #e4c278; }
+.report-table-wrap { overflow-x: auto; max-width: 100%; margin: 1rem 0; }
+.report-table { width: 100%; border-collapse: collapse; font-size: .95rem; }
+.report-table th, .report-table td { text-align: left; padding: .8rem; border-bottom: 1px solid #49432c; vertical-align: top; }
+.report-table th { color: #e4c278; }
+.report-table details { min-width: 180px; max-width: 620px; }
+.report-table summary { cursor: pointer; color: #e4c278; }
+.report-filters { display: flex; flex-wrap: wrap; gap: 1rem; align-items: end; margin: 1.5rem 0; }
+.report-filters label { display: flex; flex-direction: column; gap: .5rem; }
+.report-filters input[type=checkbox], .download-settings input[type=checkbox] { width: auto; align-self: start; }
+.report-filters select, .download-settings select { background: #191a13; color: #e9dfc9; padding: .8rem; border: 1px solid #655735; max-width: 100%; }
+.catalog-links { display: flex; flex-wrap: wrap; gap: .4rem; max-height: 220px; overflow: auto; }
+.catalog-links button { padding: .4rem; }
+.announcement-preview, .player-announcements { white-space: pre-wrap; overflow-wrap: anywhere; border-left: 4px solid #d4ad54; }
+.announcement-preview { padding: 1rem; background: #202015; }
+.player-announcements { margin: 1rem auto; max-width: 1200px; padding: 1.5rem; }
+.player-announcements[data-kind=unavailable] { border-left-color: #fa9076; }
+.player-announcements[hidden], .manager-list[hidden] { display: none; }
+body:has(.player-announcements:not([hidden])) .site-header { position: relative; }
+.manager-main, .manager-detail { min-width: 0; }
