@@ -145,3 +145,15 @@ label small { color: #958e7b; font-size: .76rem; }
 .player-announcements[hidden], .manager-list[hidden] { display: none; }
 body:has(.player-announcements:not([hidden])) .site-header { position: relative; }
 .manager-main, .manager-detail { min-width: 0; }
+.release-teaser { position: fixed; right: 1.25rem; bottom: 1.25rem; z-index: 20; width: min(360px, calc(100% - 2.5rem)); padding: 1.4rem; box-shadow: 0 12px 50px #000b; }
+.release-teaser h2 { font-size: 1.3rem; margin: .5rem 0; padding-right: 1rem; }
+.release-teaser p { font-size: .9rem; line-height: 1.5; overflow-wrap: anywhere; }
+.release-dismiss { position: absolute; top: .4rem; right: .6rem; color: var(--ink); background: transparent; border: 0; font-size: 1.5rem; cursor: pointer; }
+.release-dialog { background: #171910; color: var(--ink); border: 1px solid var(--gold); width: min(780px, calc(100% - 2rem)); max-height: 85vh; padding: clamp(1rem, 4vw, 2rem); overflow: auto; }
+.release-dialog::backdrop { background: #000c; }
+.release-dialog-header { display: flex; align-items: start; justify-content: space-between; gap: 1rem; }
+.release-dialog h2 { font-size: clamp(1.3rem, 3vw, 2rem); }
+.release-dialog select { max-width: 100%; background: #11120e; color: var(--ink); padding: .75rem; border: 1px solid var(--line); }
+.release-body { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.8; border-top: 1px solid var(--line); margin-top: 1rem; padding-top: 1rem; }
+.release-editor-list { margin: 1rem 0 2rem; }
+.release-editor textarea { resize: vertical; }

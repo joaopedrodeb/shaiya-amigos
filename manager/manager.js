@@ -196,7 +196,9 @@
     for (const [label, value, render] of [
       ["Visão geral", "DASHBOARD", showDashboard],
       ["Relatórios e catálogos", "REPORTS", showReports],
-      ["Avisos aos jogadores", "ANNOUNCEMENT", showAnnouncementEditor]
+      ["Avisos aos jogadores", "ANNOUNCEMENT", showAnnouncementEditor],
+      ["Notas de versão", "RELEASES", showReleaseEditor],
+      ["Eventos do jogo", "EVENTS", showEventControls]
     ]) {
       const button = el("button", label);
       button.type = "button";
@@ -243,10 +245,10 @@
     tabs.append(downloadTab);
     main.append(tabs, list, detail);
     root.append(header, main);
-    if (["DASHBOARD", "REPORTS", "ANNOUNCEMENT", "DOWNLOAD"].includes(currentStatus)) {
+    if (["DASHBOARD", "REPORTS", "ANNOUNCEMENT", "RELEASES", "EVENTS", "DOWNLOAD"].includes(currentStatus)) {
       list.hidden = true;
       detail.style.gridColumn = "1 / -1";
-      ({ DASHBOARD: showDashboard, REPORTS: showReports, ANNOUNCEMENT: showAnnouncementEditor, DOWNLOAD: showDownloadEditor })[currentStatus](detail);
+      ({ DASHBOARD: showDashboard, REPORTS: showReports, ANNOUNCEMENT: showAnnouncementEditor, RELEASES: showReleaseEditor, EVENTS: showEventControls, DOWNLOAD: showDownloadEditor })[currentStatus](detail);
     } else loadRequests(list, detail);
   }
 
@@ -589,6 +591,175 @@
       } catch (error) { feedback.textContent = error.message; feedback.className = "error"; } finally { save.disabled = false; } });
       detail.append(el("p", "Texto simples, sem HTML. O aviso aparece no portal após salvar com a opção de exibição marcada."), form);
     } catch (error) { if (version === navigation) detail.append(el("p", error.message, "error")); }
+  }
+
+  async function showReleaseEditor(detail) {
+    const view = navigation;
+    detail.replaceChildren(el("p", "Comunicação com os jogadores", "eyebrow"), el("h2", "Notas de versão"), el("p", "Escreva um resumo curto e a nota completa. Publicar uma nota altera somente o portal; não instala uma versão do jogo."));
+    const region = el("div"); detail.append(region);
+    try {
+      const data = await api("/manager/releases");
+      if (view !== navigation) return;
+      const list = el("div", undefined, "release-editor-list");
+      const editor = el("div"); region.append(list, editor);
+      function edit(release = {}) {
+        let revision = release.revision || "";
+        const form = el("form", undefined, "download-settings release-editor");
+        const fields = {};
+        for (const [key, label, tag, limit] of [["version", "Versão (ex.: 1.0.3)", "input", 20], ["title", "Título da atualização", "input", 100], ["summary", "Resumo para o aviso compacto", "textarea", 350], ["notes", "Nota completa", "textarea", 12000]]) {
+          const labelNode = el("label", label); const input = el(tag); input.name = key; input.value = release[key] || ""; input.required = true; input.maxLength = limit;
+          if (tag === "textarea") input.rows = key === "notes" ? 16 : 3;
+          if (key === "version") { input.readOnly = Boolean(release.version); input.pattern = "[0-9]+\\.[0-9]+\\.[0-9]+"; }
+          labelNode.append(input); form.append(labelNode); fields[key] = input;
+        }
+        const publishLabel = el("label", "Publicar para os jogadores"); const published = el("input"); published.type = "checkbox"; published.checked = Boolean(release.published); publishLabel.prepend(published);
+        const save = el("button", "Salvar nota", "button button-gold"); save.type = "submit";
+        const feedback = el("p"); feedback.setAttribute("role", "status");
+        const preview = el("section", undefined, "announcement-preview");
+        function render() { preview.replaceChildren(el("strong", fields.title.value || "Título"), el("p", fields.summary.value || "Resumo"), el("small", published.checked ? "Será exibida no portal" : "Rascunho privado")); }
+        for (const input of [...Object.values(fields), published]) input.addEventListener("input", render); render();
+        form.append(publishLabel, preview, save, feedback);
+        form.addEventListener("submit", async event => {
+          event.preventDefault(); save.disabled = true;
+          try {
+            const body = { title: fields.title.value, summary: fields.summary.value, notes: fields.notes.value, published: published.checked, revision };
+            const result = await api(`/manager/releases/${encodeURIComponent(fields.version.value.trim())}`, { method: "PUT", body: JSON.stringify(body) });
+            revision = result.release.revision; fields.version.readOnly = true; feedback.textContent = result.message; feedback.className = "notice";
+            const index = data.releases.findIndex(row => row.version === result.release.version);
+            if (index < 0) data.releases.unshift(result.release); else data.releases[index] = result.release;
+            renderList();
+          } catch (error) { feedback.textContent = error.message; feedback.className = "error"; }
+          finally { save.disabled = false; }
+        });
+        editor.replaceChildren(form);
+      }
+      function renderList() {
+        const add = el("button", "Nova nota de versão", "button button-outline"); add.type = "button"; add.addEventListener("click", () => edit());
+        list.replaceChildren(add);
+        for (const release of data.releases) {
+          const button = el("button", `${release.version} · ${release.title} · ${release.published ? "Publicada" : "Rascunho"}`, "request-row"); button.type = "button"; button.addEventListener("click", () => edit(release)); list.append(button);
+        }
+      }
+      renderList(); edit(data.releases[0]);
+    } catch (error) { if (view === navigation) region.replaceChildren(el("p", error.message, "error")); }
+  }
+
+  async function showEventControls(detail) {
+    const version = navigation;
+    detail.replaceChildren(
+      el("p", "Controles do servidor", "eyebrow"),
+      el("h2", "Eventos do jogo"),
+      el("p", "As ações são enviadas ao World por uma fila autenticada. Clima dura 10 minutos; o GRB é aberto por 60 minutos. Um chefe já ativo não será reiniciado.")
+    );
+    try {
+      const catalog = await api("/manager/events/catalog");
+      if (version !== navigation) return;
+      if (catalog.available === false) {
+        detail.append(el("p", catalog.message || "Controle de eventos aguardando a atualização conjunta do jogo.", "notice"));
+        return;
+      }
+      const form = el("form", undefined, "download-settings");
+      const typeLabel = el("label", "Evento");
+      const type = document.createElement("select");
+      type.name = "type";
+      for (const [value, label] of [
+        ["weather", "Clima"],
+        ["grb", "Iniciar GRB"],
+        ["boss", "Chefe de dungeon"],
+        ["notice", "Aviso global"]
+      ]) {
+        const option = el("option", label);
+        option.value = value;
+        if (value === "boss" && !catalog.bosses.length) option.disabled = true;
+        type.append(option);
+      }
+      typeLabel.append(type);
+
+      const weatherLabel = el("label", "Clima");
+      const weather = document.createElement("select");
+      for (const [value, label] of [["0", "Restaurar clima agendado"], ["1", "Chuva (10 minutos)"], ["2", "Neve (10 minutos)"]]) {
+        const option = el("option", label);
+        option.value = value;
+        weather.append(option);
+      }
+      weatherLabel.append(weather);
+
+      const bossLabel = el("label", "Chefe configurado");
+      const boss = document.createElement("select");
+      for (const option of catalog.bosses) {
+        const item = el("option", `Mapa ${option.mapId} · mob ${option.mobId} · evento ${option.key}`);
+        item.value = `${option.mapId}:${option.key}`;
+        boss.append(item);
+      }
+      bossLabel.append(boss);
+
+      const noticeLabel = el("label", "Mensagem para os jogadores");
+      const notice = document.createElement("input");
+      notice.name = "message";
+      notice.maxLength = 300;
+      notice.required = true;
+      noticeLabel.append(notice);
+      const submit = el("button", "Iniciar evento", "button button-gold");
+      submit.type = "submit";
+      const feedback = el("div");
+      const history = el("div");
+      const refresh = el("button", "Consultar resultados", "button button-outline"); refresh.type = "button";
+      async function refreshHistory() {
+        refresh.disabled = true;
+        try { const result = await api("/manager/events/status"); if (version !== navigation) return;
+          const labels = { PENDING: "Na fila", PROCESSING: "Executando", DONE: "Concluído", FAILED: "Falhou" };
+          history.replaceChildren(el("h3", "Últimas solicitações"), table(["Nº", "Evento", "Estado", "Resultado", "Atualizado"], result.events.map(row => [row.id, row.kind, labels[row.status] || row.status, row.result || "Aguardando execução", dateLabel(row.updatedAt)])));
+        } catch (error) { if (version === navigation) history.replaceChildren(el("p", error.message, "error")); }
+        finally { refresh.disabled = false; }
+      }
+      refresh.addEventListener("click", refreshHistory);
+      function updateFields() {
+        weatherLabel.hidden = type.value !== "weather";
+        bossLabel.hidden = type.value !== "boss";
+        noticeLabel.hidden = type.value !== "notice";
+        boss.required = type.value === "boss";
+        notice.required = type.value === "notice";
+        submit.textContent = type.value === "notice" ? "Enviar aviso" : "Iniciar evento";
+      }
+      type.addEventListener("change", updateFields);
+      updateFields();
+      form.append(typeLabel, weatherLabel, bossLabel, noticeLabel, submit);
+      form.addEventListener("submit", async event => {
+        event.preventDefault();
+        if (!window.confirm("Enviar esta ação ao jogo agora? Ela pode afetar os jogadores conectados.")) return;
+        submit.disabled = true;
+        feedback.replaceChildren();
+        let payload = { type: type.value };
+        if (type.value === "weather") payload.weather = Number(weather.value);
+        if (type.value === "boss") {
+          const [mapId, bossKey] = boss.value.split(":").map(Number);
+          payload = { type: "boss", mapId, bossKey };
+        }
+        if (type.value === "notice") payload.message = notice.value;
+        try {
+          const result = await api("/manager/events", {
+            method: "POST",
+            body: JSON.stringify(payload)
+          });
+          feedback.append(el("p", `Solicitação de evento #${result.eventId} enviada à fila do servidor.`, "notice"));
+          notice.value = "";
+          refreshHistory();
+        } catch (error) {
+          feedback.append(el("p", error.message, "error"));
+        } finally {
+          submit.disabled = false;
+        }
+      });
+      detail.append(form, feedback, refresh, history);
+      refreshHistory();
+    } catch (error) {
+      if (version !== navigation) return;
+      detail.append(el("p", error.message, "error"));
+      const retry = el("button", "Tentar novamente", "button button-outline");
+      retry.type = "button";
+      retry.addEventListener("click", () => showEventControls(detail));
+      detail.append(retry);
+    }
   }
 
   async function initialize() {
