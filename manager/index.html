@@ -3,26 +3,31 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="robots" content="noindex, nofollow">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'">
+  <meta name="theme-color" content="#11120e">
   <meta name="referrer" content="no-referrer">
-  <title>Portal temporariamente indisponível — Shaiya Amigos</title>
-  <style>
-    :root { color-scheme: dark; font-family: system-ui, sans-serif; background: #11120e; color: #eee9dc; }
-    * { box-sizing: border-box; }
-    body { min-height: 100vh; margin: 0; display: grid; place-items: center; padding: 2rem; }
-    main { width: min(100%, 42rem); padding: clamp(2rem, 7vw, 4rem); border: 1px solid #554b35; border-radius: 1rem; background: #191a15; }
-    p { line-height: 1.7; color: #c9c3b4; }
-    .brand { color: #d8b96e; letter-spacing: .12em; text-transform: uppercase; font-size: .8rem; }
-    h1 { margin: 1rem 0; font-size: clamp(2rem, 7vw, 3.25rem); line-height: 1.1; }
-  </style>
+  <meta name="robots" content="noindex, nofollow">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self' https:; form-action 'self'; base-uri 'self'; object-src 'none'">
+  <title>Gerenciador — Shaiya Amigos</title>
+  <link rel="stylesheet" href="../styles.css?v=4">
+  <script src="../config.js?v=3"></script>
+  <script defer src="manager.js?v=8"></script>
 </head>
-<body>
-  <main>
-    <p class="brand">Shaiya Amigos</p>
-    <h1>Portal temporariamente indisponível</h1>
-    <p>Estamos fazendo ajustes. As solicitações de acesso, os downloads e o painel administrativo estão indisponíveis por enquanto.</p>
-    <p>Por favor, volte mais tarde.</p>
+<body class="manager-body">
+  <main id="manager-root">
+    <section class="panel login-panel">
+      <p class="eyebrow">Acesso reservado</p>
+      <h1>Shaiya Amigos</h1>
+      <p>Entre com uma conta GM ativa do jogo para revisar pedidos e manter o link de download.</p>
+      <form id="manager-login-form" class="manager-login-form">
+        <label for="manager-username">Login da conta GM</label>
+        <input id="manager-username" name="username" autocomplete="username" maxlength="18" required>
+        <label for="manager-password">Senha da conta GM</label>
+        <input id="manager-password" name="password" type="password" autocomplete="current-password" maxlength="128" required>
+        <button id="login-button" class="button button-gold" type="submit">Entrar</button>
+      </form>
+      <p id="manager-status" class="status-message" role="status" aria-live="polite"></p>
+      <a href="../" class="muted">Voltar ao portal</a>
+    </section>
   </main>
 </body>
 </html>

@@ -196,6 +196,8 @@
     for (const [label, value, render] of [
       ["Visão geral", "DASHBOARD", showDashboard],
       ["Relatórios e catálogos", "REPORTS", showReports],
+      ["Logs globais", "LOGS", showGlobalLogs],
+      ["Extratos", "STATEMENTS", showStatements],
       ["Avisos aos jogadores", "ANNOUNCEMENT", showAnnouncementEditor],
       ["Notas de versão", "RELEASES", showReleaseEditor],
       ["Eventos do jogo", "EVENTS", showEventControls]
@@ -245,10 +247,10 @@
     tabs.append(downloadTab);
     main.append(tabs, list, detail);
     root.append(header, main);
-    if (["DASHBOARD", "REPORTS", "ANNOUNCEMENT", "RELEASES", "EVENTS", "DOWNLOAD"].includes(currentStatus)) {
+    if (["DASHBOARD", "REPORTS", "LOGS", "STATEMENTS", "ANNOUNCEMENT", "RELEASES", "EVENTS", "DOWNLOAD"].includes(currentStatus)) {
       list.hidden = true;
       detail.style.gridColumn = "1 / -1";
-      ({ DASHBOARD: showDashboard, REPORTS: showReports, ANNOUNCEMENT: showAnnouncementEditor, RELEASES: showReleaseEditor, EVENTS: showEventControls, DOWNLOAD: showDownloadEditor })[currentStatus](detail);
+      ({ DASHBOARD: showDashboard, REPORTS: showReports, LOGS: showGlobalLogs, STATEMENTS: showStatements, ANNOUNCEMENT: showAnnouncementEditor, RELEASES: showReleaseEditor, EVENTS: showEventControls, DOWNLOAD: showDownloadEditor })[currentStatus](detail);
     } else loadRequests(list, detail);
   }
 
@@ -308,6 +310,7 @@
     detail.replaceChildren();
     detail.append(el("p", request.status, "eyebrow"), el("h2", request.username));
     detail.append(el("p", `E-mail: ${request.email}`));
+    detail.append(el("p", `IP de origem: ${request.sourceIp || "Não registrado (pedido antigo)"}`));
     if (request.note) detail.append(el("p", `Lembrança: ${request.note}`));
     detail.append(el("small", `Recebido em ${new Date(request.createdAt).toLocaleString("pt-BR")}`));
     const actions = el("div", undefined, "manager-actions");
@@ -471,7 +474,7 @@
         output.append(info.online.length ? table(["ID da conta", "Login", "Conectada desde"], info.online.map(row => [row.id, row.login, dateLabel(row.loginAt)])) : el("p", "Nenhuma conta conectada na última coleta."));
         if (info.livePlayers) {
           output.append(el("h3", "Personagens no mundo"), el("p", `Estado observado em ${dateLabel(info.liveUpdatedAt)}.`));
-          output.append(table(["ID", "Personagem", "Nível", "Mapa", "X/Z", "Última solicitação"], info.livePlayers.map(row => [row.id, row.name, row.level, row.mapId, `${row.x.toFixed(1)}/${row.z.toFixed(1)}`, row.lastActivity ? `${row.lastActivity.message} · ${dateLabel(row.lastActivity.at)}` : "Sem atividade recente registrada"])));
+          output.append(table(["ID", "Personagem", "Nível", "Mapa", "X/Z", "Última solicitação"], info.livePlayers.map(row => [row.id, row.name, row.level, friendlyId(row.mapName, row.mapId), `${row.x.toFixed(1)}/${row.z.toFixed(1)}`, row.lastActivity ? `${row.lastActivity.message} · ${dateLabel(row.lastActivity.at)}` : "Sem atividade recente registrada"])));
         }
         output.append(el("p", info.activityScope, "muted"));
       } else output.append(el("p", "Aguardando a primeira coleta do servidor."));
@@ -480,6 +483,102 @@
       output.append(table(["Situação", "Quantidade"], Object.entries(data.requests).map(([status, row]) => [labels[status], `${row.count}${row.complete ? "" : "+"}`])));
     } catch (error) { if (version === navigation) output.append(el("p", error.message, "error")); }
     finally { refresh.disabled = false; }
+  }
+
+  function friendlyId(name, id) { return `${name || "Não identificado"} (#${id})`; }
+
+  function downloadJSON(name, value) {
+    const url = URL.createObjectURL(new Blob([JSON.stringify(value, null, 2)], {type: "application/json;charset=utf-8"}));
+    const link = el("a"); link.href = url; link.download = name; link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  function itemTable(items) {
+    return table(["Item", "ID", "Quantidade", "Bolsa", "Posição", "Qualidade", "Lapis", "Craft", "UID"], (items || []).map(item => [item.name, item.id, item.Count,
+      item.Bag === 0 ? "Equipado" : item.Bag ?? "Baú", item.Slot, item.Quality,
+      (item.gemNames || item.Gems || [item.Gem1,item.Gem2,item.Gem3,item.Gem4,item.Gem5,item.Gem6]).filter(Boolean).join(", ") || "—", item.CraftName || item.Craftname || "—", item.uid]));
+  }
+
+  function showStatements(detail, initialKind = "character", initialId = "") {
+    const version = navigation;
+    detail.replaceChildren(el("p", "Consulta reservada à moderação", "eyebrow"), el("h2", "Extratos de personagem e conta"));
+    const form = el("form", undefined, "report-filters");
+    const kindLabel = el("label", "Extrato"); const kind = el("select");
+    for (const [value,text] of [["character","Personagem"],["account","Conta"]]) {const option=el("option",text);option.value=value;kind.append(option);}
+    kind.value=initialKind;kindLabel.append(kind);
+    const idLabel=el("label","ID");const id=el("input");id.type="number";id.min="1";id.max="4294967295";id.required=true;id.value=initialId;idLabel.append(id);
+    const submit=el("button","Consultar","button button-gold");submit.type="submit";
+    const output=el("div");output.setAttribute("aria-live","polite");form.append(kindLabel,idLabel,submit);detail.append(form,output);
+    form.addEventListener("submit",async event => {
+      event.preventDefault();submit.disabled=true;output.replaceChildren(el("p","Consultando…"));
+      try {
+        const data=await api(`/manager/statements?${new URLSearchParams({kind:kind.value,id:id.value})}`);
+        if(version!==navigation)return;
+        const record=data.statement;
+        output.replaceChildren(el("h3",record.name || record.login),el("p",`Coleta: ${dateLabel(data.updatedAt)} · ${record.source}.`));
+        if(data.stale)output.append(el("p","Coleta atrasada: este extrato pode estar desatualizado.","error"));
+        if(record.observedAt)output.append(el("p",`Estado online observado em ${dateLabel(record.observedAt)}.`));
+        if(data.kind==="character") {
+          output.append(table(["Campo","Valor"],[
+            ["Personagem / conta",`${record.id} / ${record.accountId}`],["Nível",record.level],
+            ["Classe",friendlyId(record.jobName,record.job)],["Mapa",friendlyId(record.mapName,record.mapId)],
+            ["Ouro",record.gold],["Força",record.strength],["Destreza",record.dexterity],["Resistência",record.reaction],
+            ["Inteligência",record.intelligence],["Sabedoria",record.wisdom],["Sorte",record.luck],
+            ["Pontos de atributo livres",record.statPoints],["Pontos de habilidade livres",record.skillPoints]
+          ]),el("h3","Mochila e equipamentos"),itemTable(record.items));
+        } else {
+          output.append(el("p",`${record.characters.length} personagens ativos · Ouro no baú: ${record.storedGold}.`),
+            table(["ID","Personagem","Nível","Classe","Mapa"],record.characters.map(row=>[row.id,row.name,row.level,row.jobName,friendlyId(row.mapName,row.mapId)])),
+            el("h3","Baú compartilhado"),itemTable(record.stored));
+        }
+        const save=el("button","Baixar extrato completo (JSON)","button button-outline");save.type="button";
+        save.addEventListener("click",()=>downloadJSON(`shaiya-extrato-${data.kind}-${id.value}.json`,data));output.append(save);
+      } catch(error) {if(version===navigation)output.replaceChildren(el("p",error.message,"error"));}
+      finally {submit.disabled=false;}
+    });
+    if(initialId)form.requestSubmit();
+  }
+
+  function showGlobalLogs(detail) {
+    const version=navigation;
+    detail.replaceChildren(el("p","Administração", "eyebrow"),el("h2","Logs globais"),el("p","Consulte até 24 horas por vez nos últimos 7 dias. A coleta é periódica e começa após a atualização. Conteúdo privado e credenciais são omitidos."));
+    const form=el("form",undefined,"report-filters");
+    const now=new Date();const localDate=value=>new Date(value.getTime()-value.getTimezoneOffset()*60000).toISOString().slice(0,16);
+    const startLabel=el("label","Início (seu horário local)");const start=el("input");start.type="datetime-local";start.required=true;start.value=localDate(new Date(now-30*60000));startLabel.append(start);
+    const endLabel=el("label","Fim (seu horário local)");const end=el("input");end.type="datetime-local";end.required=true;end.value=localDate(now);endLabel.append(end);
+    const submit=el("button","Consultar","button button-gold");submit.type="submit";
+    const recent=el("button","Últimos 30 minutos","button button-outline");recent.type="button";
+    const save=el("button","Baixar intervalo completo (JSON)","button button-outline");save.type="button";
+    const output=el("div");output.setAttribute("aria-live","polite");
+    form.append(startLabel,endLabel,submit,recent,save);detail.append(form,output);
+    const params=()=>new URLSearchParams({start:new Date(start.value).toISOString(),end:new Date(end.value).toISOString()});
+    let running=false;
+    async function run(exportAll) {
+      if(running)return;running=true;submit.disabled=save.disabled=recent.disabled=true;
+      const records=[];const seen=new Set();let cursor;let archivedThrough;
+      try {
+        const query=params();
+        do {
+          if(cursor)query.set("cursor",cursor);
+          const data=await api(`/manager/logs?${query}`);
+          if(version!==navigation)return;
+          for(const row of data.records) {const key=row.id || JSON.stringify(row);if(!seen.has(key)){seen.add(key);records.push(row);}}
+          cursor=data.nextCursor;
+          archivedThrough=data.archivedThrough;
+          output.replaceChildren(el("p",`${records.length} registros carregados${cursor ? "…" : "."}`));
+          if(cursor)await new Promise(resolve=>setTimeout(resolve,550));
+          if(records.length>100000)throw new Error("Intervalo grande demais. Reduza o período para concluir a exportação.");
+        } while(cursor);
+        if(exportAll)downloadJSON(`shaiya-logs-${new Date().toISOString().replaceAll(":","-")}.json`,{start:query.get("start"),end:query.get("end"),archivedThrough,records});
+        if(archivedThrough)output.append(el("p",`Arquivo atualizado até ${dateLabel(archivedThrough)}.`));
+        output.append(records.length ? table(["Quando","Serviço","Nível","Registro"],records.slice(-500).map(row=>[dateLabel(row.at),row.service,row.level,row.message])) : el("p","Nenhum registro arquivado nesse intervalo."));
+        if(records.length>500)output.append(el("p","A tela mostra os últimos 500 registros. O download contém o intervalo completo."));
+      } catch(error) {if(version===navigation)output.replaceChildren(el("p",error.message,"error"));}
+      finally {running=false;submit.disabled=save.disabled=recent.disabled=false;}
+    }
+    form.addEventListener("submit",event=>{event.preventDefault();run(false);});
+    save.addEventListener("click",()=>{if(form.reportValidity())run(true);});
+    recent.addEventListener("click",()=>{const date=new Date();start.value=localDate(new Date(date-30*60000));end.value=localDate(date);run(false);});
   }
 
   function showReports(detail) {
@@ -521,17 +620,22 @@
           mobs: [["id", "MobID"], ["rowId", "RowID"], ["name", "Mob"], ["level", "Nível"], ["hp", "HP"], ["exp", "Experiência"]]
         }[dataset];
         const records = data.records.map(record => {
-          const values = columns.map(([key]) => ["at", "createdAt"].includes(key) ? dateLabel(record[key]) : record[key]);
+          const values = columns.map(([key]) => ["at", "createdAt"].includes(key) ? dateLabel(record[key]) : key === "job" ? friendlyId(record.jobName,record[key]) : key === "mapId" ? friendlyId(record.mapName,record[key]) : key === "status" ? friendlyId(record.statusName,record[key]) : record[key]);
           const details = el("details"); details.append(el("summary", "Ver detalhes"));
-          if (dataset === "characters") details.append(el("p", `Raça: ${record.race} · Modo: ${record.mode} · X/Z salvos: ${record.x}/${record.z} · Kills/mortes: ${record.kills}/${record.deaths} · Conta ${record.accountOnline ? "conectada" : "desconectada"} · Moderação: ${record.moderator ? "sim" : "não"}`));
+          if (["characters","accounts"].includes(dataset)) {
+            const statement=el("button","Abrir extrato completo","button button-outline");statement.type="button";
+            statement.addEventListener("click",()=>showStatements(detail,dataset==="characters"?"character":"account",String(record.id)));details.append(statement);
+          }
+          if (dataset === "characters") details.append(el("p", `Raça: ${friendlyId(record.raceName,record.race)} · Modo: ${friendlyId(record.modeName,record.mode)} · X/Z salvos: ${record.x}/${record.z} · Kills/mortes: ${record.kills}/${record.deaths} · Conta ${record.accountOnline ? "conectada" : "desconectada"} · Moderação: ${record.moderator ? "sim" : "não"}`));
           if (dataset === "accounts") details.append(el("p", `Conta ${record.online ? "conectada" : "desconectada"} · Moderação: ${record.moderator ? "sim" : "não"}`));
           if (dataset === "mobs") {
             details.append(el("p", "Centros aproximados das áreas de nascimento; X/Z nas coordenadas internas do servidor."));
-            details.append(record.locations.length ? table(["Mapa (ID)", "Quantidade", "X", "Z"], record.locations.map(row => [row.mapId, row.count, row.x, row.z])) : el("p", "Sem área de nascimento nos mapas consultados."));
+            details.append(record.locations.length ? table(["Mapa", "Quantidade", "X", "Z"], record.locations.map(row => [friendlyId(row.mapName,row.mapId), row.count, row.x, row.z])) : el("p", "Sem área de nascimento nos mapas consultados."));
             details.append(el("p", `Grades de drop configuradas: ${record.drops.map(drop => `${drop.grade} (taxa bruta ${drop.rate})`).join(", ") || "nenhuma"}.`));
           }
           if (dataset === "items") {
             details.append(el("p", `Compra/venda (definição): ${record.buy}/${record.sell} · Slots: ${record.slots} · Facção (ID): ${record.country}`));
+            if(record.globalSources)details.append(el("p",record.globalSources));
             details.append(el("p", "Mobs associados pela grade de drop. Consulte o mob para ver os mapas; não inclui todas as regras globais."));
             const links = el("div", undefined, "catalog-links");
             for (const id of record.mobIdsByGrade) { const button = el("button", `Mob #${id}`); button.type = "button"; button.addEventListener("click", () => { select.value = "mobs"; search.value = `#${id}`; online.checked = false; page = 1; load(); }); links.append(button); }
