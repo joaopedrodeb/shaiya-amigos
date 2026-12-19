@@ -200,7 +200,8 @@
       ["Extratos", "STATEMENTS", showStatements],
       ["Avisos aos jogadores", "ANNOUNCEMENT", showAnnouncementEditor],
       ["Notas de versão", "RELEASES", showReleaseEditor],
-      ["Eventos do jogo", "EVENTS", showEventControls]
+      ["Eventos do jogo", "EVENTS", showEventControls],
+      ["Leilões", "AUCTIONS", showAuctionManager]
     ]) {
       const button = el("button", label);
       button.type = "button";
@@ -247,10 +248,10 @@
     tabs.append(downloadTab);
     main.append(tabs, list, detail);
     root.append(header, main);
-    if (["DASHBOARD", "REPORTS", "LOGS", "STATEMENTS", "ANNOUNCEMENT", "RELEASES", "EVENTS", "DOWNLOAD"].includes(currentStatus)) {
+    if (["DASHBOARD", "REPORTS", "LOGS", "STATEMENTS", "ANNOUNCEMENT", "RELEASES", "EVENTS", "AUCTIONS", "DOWNLOAD"].includes(currentStatus)) {
       list.hidden = true;
       detail.style.gridColumn = "1 / -1";
-      ({ DASHBOARD: showDashboard, REPORTS: showReports, LOGS: showGlobalLogs, STATEMENTS: showStatements, ANNOUNCEMENT: showAnnouncementEditor, RELEASES: showReleaseEditor, EVENTS: showEventControls, DOWNLOAD: showDownloadEditor })[currentStatus](detail);
+      ({ DASHBOARD: showDashboard, REPORTS: showReports, LOGS: showGlobalLogs, STATEMENTS: showStatements, ANNOUNCEMENT: showAnnouncementEditor, RELEASES: showReleaseEditor, EVENTS: showEventControls, AUCTIONS: showAuctionManager, DOWNLOAD: showDownloadEditor })[currentStatus](detail);
     } else loadRequests(list, detail);
   }
 
@@ -791,7 +792,8 @@
       const bossLabel = el("label", "Chefe configurado");
       const boss = document.createElement("select");
       for (const option of catalog.bosses) {
-        const item = el("option", `Mapa ${option.mapId} · mob ${option.mobId} · evento ${option.key}`);
+        const mapLabel = option.mapName ? `${option.mapName} (#${option.mapId})` : `Mapa ${option.mapId}`;
+        const item = el("option", `${mapLabel} · mob ${option.mobId} · evento ${option.key}`);
         item.value = `${option.mapId}:${option.key}`;
         boss.append(item);
       }
@@ -864,6 +866,121 @@
       retry.addEventListener("click", () => showEventControls(detail));
       detail.append(retry);
     }
+  }
+
+  async function showAuctionManager(detail) {
+    const version = navigation;
+    let page = 0;
+    let selectedCharacterID = 0;
+    detail.replaceChildren(
+      el("p", "Moderação", "eyebrow"),
+      el("h2", "Compras no leilão"),
+      el("p", "A compra usa o buyout e debita o personagem selecionado. O item vai para a caixa de leilão dele; o vendedor recebe o pagamento líquido normal. A conta GM precisa estar desconectada do jogo.")
+    );
+    const feedback = el("p");
+    feedback.setAttribute("role", "status");
+    const region = el("div");
+    detail.append(feedback, region);
+
+    async function load() {
+      region.replaceChildren(el("p", "Carregando leilões…", "empty-state"));
+      try {
+        const catalog = await api(`/manager/auctions?page=${page}`);
+        if (version !== navigation) return;
+        const characters = Array.isArray(catalog.characters) ? catalog.characters : [];
+        const available = characters.filter(character => character.available);
+        if (!available.some(character => character.id === selectedCharacterID)) {
+          selectedCharacterID = available.length ? available[0].id : 0;
+        }
+        const buyer = document.createElement("select");
+        buyer.name = "characterId";
+        buyer.required = true;
+        for (const character of characters) {
+          const label = `${character.name} · ${Number(character.money).toLocaleString("pt-BR")} ouro${character.available ? "" : " · desconecte a conta GM"}`;
+          const option = el("option", label);
+          option.value = String(character.id);
+          option.disabled = !character.available;
+          buyer.append(option);
+        }
+        if (!characters.length) {
+          const option = el("option", "Nenhum personagem nesta conta GM");
+          option.disabled = true;
+          buyer.append(option);
+        }
+        if (selectedCharacterID) buyer.value = String(selectedCharacterID);
+        buyer.addEventListener("change", () => { selectedCharacterID = Number(buyer.value); });
+        const buyerLabel = el("label", "Personagem pagador");
+        buyerLabel.append(buyer);
+        const availability = el("p", available.length
+          ? "O saldo mostrado vem do último estado salvo."
+          : "Nenhum personagem disponível: desconecte a conta GM do jogo para comprar.");
+        const listings = Array.isArray(catalog.listings) ? catalog.listings : [];
+        const rows = listings.map(listing => {
+          const buy = el("button", "Comprar", "button button-gold");
+          buy.type = "button";
+          buy.disabled = available.length === 0;
+          buy.addEventListener("click", async () => {
+            const character = available.find(row => row.id === Number(buyer.value));
+            if (!character) {
+              feedback.textContent = "Selecione um personagem GM desconectado.";
+              feedback.className = "error";
+              return;
+            }
+            const price = Number(listing.buyout).toLocaleString("pt-BR");
+            if (!window.confirm(`Comprar ${listing.count}x ${listing.name} por ${price} de ouro usando ${character.name}?`)) return;
+            buy.disabled = true;
+            try {
+              const result = await api("/manager/auctions/buy", {
+                method: "POST",
+                body: JSON.stringify({ characterId: character.id, auctionId: listing.id, version: listing.version })
+              });
+              feedback.textContent = result.message;
+              feedback.className = "notice";
+              await load();
+            } catch (error) {
+              feedback.textContent = error.message;
+              feedback.className = "error";
+            } finally {
+              buy.disabled = false;
+            }
+          });
+          return [
+            `${listing.count}x ${listing.name}`,
+            listing.seller,
+            `${Number(listing.price).toLocaleString("pt-BR")} ouro`,
+            `${Number(listing.buyout).toLocaleString("pt-BR")} ouro`,
+            new Date(Number(listing.ends) * 1000).toLocaleString("pt-BR"),
+            buy
+          ];
+        });
+        const pagination = el("div", undefined, "manager-actions");
+        const previous = el("button", "Anterior", "button button-outline");
+        previous.type = "button";
+        previous.disabled = page === 0;
+        previous.addEventListener("click", () => { page--; load(); });
+        const next = el("button", "Próxima", "button button-outline");
+        next.type = "button";
+        next.disabled = !catalog.more;
+        next.addEventListener("click", () => { page++; load(); });
+        pagination.append(previous, el("span", `Página ${page + 1}`), next);
+        region.replaceChildren(
+          buyerLabel,
+          availability,
+          listings.length
+            ? table(["Item", "Vendedor", "Lance atual", "Buyout", "Encerra", "Ação"], rows)
+            : el("p", "Nenhum leilão ativo nesta página.", "empty-state"),
+          pagination
+        );
+      } catch (error) {
+        if (version !== navigation) return;
+        const retry = el("button", "Tentar novamente", "button button-outline");
+        retry.type = "button";
+        retry.addEventListener("click", load);
+        region.replaceChildren(el("p", error.message, "error"), retry);
+      }
+    }
+
+    await load();
   }
 
   async function initialize() {
