@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#11120e">
+  <meta name="referrer" content="no-referrer">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self' https:; base-uri 'self'; object-src 'none'">
+  <title>Economia do dia — Shaiya Amigos</title>
+  <link rel="stylesheet" href="styles.css?v=4">
+  <link rel="stylesheet" href="economia.css?v=1">
+  <script src="config.js?v=3"></script>
+  <script defer src="economia.js?v=1"></script>
+</head>
+<body>
+  <header class="site-header">
+    <a class="brand" href="index.html"><span class="brand-mark" aria-hidden="true">✦</span><span>Shaiya <i>Amigos</i></span></a>
+    <nav aria-label="Navegação principal"><a href="index.html">Home</a><a href="index.html#download">Download</a><a href="economia.html" aria-current="page">Economia</a></nav>
+  </header>
+  <main class="economy-main">
+    <div class="section-heading"><p class="eyebrow">O mercado também tem suas estações</p><h1>Economia do dia</h1><p>Uma taxa para todo o reino, atualizada à meia-noite de São Paulo.</p></div>
+    <p id="economy-status" role="status" aria-live="polite">Consultando a taxa publicada pelo servidor…</p>
+    <section id="economy-data" hidden>
+      <div class="economy-cards">
+        <article class="panel"><p class="eyebrow" id="economy-kind">Taxa do dia</p><h2 id="economy-rate">—</h2><p id="economy-day"></p></article>
+        <article class="panel"><p class="eyebrow">Unidades negociadas ontem</p><h2 id="economy-units">—</h2><p id="economy-transactions"></p></article>
+        <article class="panel"><p class="eyebrow">Preço de hoje</p><h2 id="economy-price-factor">—</h2><p>Do preço-base no chat e na contratação de mercenários.</p></article>
+      </div>
+      <section class="panel economy-block" aria-labelledby="simulator-title">
+        <h2 id="simulator-title">Planeje sua próxima compra</h2>
+        <label for="economy-base">Preço-base em ouro</label><input id="economy-base" type="number" min="1" max="4000000000" step="1" value="1000000" inputmode="numeric">
+        <p>Preço estimado hoje: <strong id="economy-estimate">—</strong></p>
+        <p class="economy-note">A taxa divide o preço-base: em 120%, o preço fica cerca de 16,7% menor; em 200%, cai pela metade. O valor mostrado pelo bot na confirmação é o que vale.</p>
+      </section>
+      <section class="panel economy-block" aria-labelledby="chart-title">
+        <h2 id="chart-title">O movimento dos últimos 14 dias</h2>
+        <p>Unidades compradas e vendidas pelos bots. Selecione uma barra para ver os detalhes do dia.</p>
+        <div class="economy-chart"><svg id="economy-chart" viewBox="0 0 840 250" role="img" aria-labelledby="chart-title chart-description"><desc id="chart-description">Quantidade diária de unidades negociadas. Os mesmos números estão disponíveis na tabela.</desc></svg></div>
+        <p id="economy-chart-detail" role="status">Selecione um dia no gráfico.</p>
+        <div class="economy-table"><table><caption>Histórico de negociações</caption><thead><tr><th scope="col">Dia</th><th scope="col">Unidades</th><th scope="col">Transações</th><th scope="col">Leilão</th><th scope="col">Chat</th><th scope="col">Taxa</th></tr></thead><tbody id="economy-history"></tbody></table></div>
+      </section>
+    </section>
+    <section class="panel economy-block">
+      <h2>Como a taxa é definida</h2>
+      <ul class="economy-rules">
+        <li>Mais de 8 unidades negociadas ontem: taxa de 40–60%.</li>
+        <li>De 1 a 8 unidades: 60–80%. Nenhuma unidade: 80–120%.</li>
+        <li>Sábados e domingos são dias bônus: 190–200%.</li>
+        <li>Uma vez entre segunda e sexta há um dia negro: 2–5%. Nesse dia, os preços do chat e dos mercenários sobem bastante.</li>
+      </ul>
+      <p>No leilão, a taxa é o teto que o bot considera sobre o valor de venda ao NPC. Cada hora completa de espera soma 20 pontos, itens Lendários somam 20 e Deusa somam 40, até o limite final de 200%.</p>
+      <p class="economy-note">Os números contam unidades, não jogadores. Não são exibidos nomes, contas ou negociações privadas. As estatísticas são atualizadas periodicamente; dados antigos não são apresentados como taxa de hoje.</p>
+    </section>
+  </main>
+</body>
+</html>
