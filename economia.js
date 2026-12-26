@@ -35,6 +35,22 @@
       svg.append(group);
     });
   }
+  function auctionEstimate() {
+    const base = Number(byId("auction-base").value);
+    const count = Number(byId("auction-count").value);
+    const hours = Number(byId("auction-hours").value);
+    const rarity = Number(byId("auction-rarity").value);
+    const buyout = Number(byId("auction-buyout").value);
+    if (!rate || !Number.isSafeInteger(base) || base <= 0 || base > 4000000000 || !Number.isInteger(count) || count < 1 || count > 255 || !Number.isInteger(hours) || hours < 0 || hours > 168 || ![0, 20, 40].includes(rarity) || !Number.isSafeInteger(buyout) || buyout < 500 || buyout > 4000000000) {
+      byId("auction-rate").textContent = "—"; byId("auction-ceiling").textContent = "—";
+      byId("auction-result").textContent = "Informe valores válidos para calcular o lote."; return;
+    }
+    const applied = Math.min(200, rate + hours * 20 + rarity);
+    const ceiling = Math.min(4000000000, Math.floor(base * count * applied / 100));
+    byId("auction-rate").textContent = `${applied}%`;
+    byId("auction-ceiling").textContent = `${integer.format(ceiling)} de ouro`;
+    byId("auction-result").textContent = buyout <= ceiling ? "O valor de Compra agora está dentro do teto de preço do bot." : "O valor de Compra agora está acima do teto. Reduza-o ou aguarde o bônus das próximas horas.";
+  }
   function render(payload) {
     const value = payload.economy;
     const today = value?.today;
@@ -54,7 +70,7 @@
       [dateLabel(row.day), integer.format(units(row.units)), integer.format(units(row.transactions)), integer.format(units(row.auctionUnits)), integer.format(units(row.chatUnits)), Number.isInteger(row.rate) ? `${row.rate}%` : "—"].forEach(text => { const td = document.createElement("td"); td.textContent = text; tr.append(td); });
       body.append(tr);
     });
-    chart(history); estimate(); byId("economy-data").hidden = false;
+    chart(history); estimate(); auctionEstimate(); byId("economy-data").hidden = false;
     const observed = new Date(payload.updatedAt);
     byId("economy-status").textContent = Number.isNaN(observed.getTime()) ? "Taxa publicada pelo servidor." : `Dados atualizados em ${observed.toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo" })} (São Paulo).`;
   }
@@ -71,6 +87,7 @@
     } finally { loading = false; }
   }
   byId("economy-base").addEventListener("input", estimate);
+  ["auction-base", "auction-count", "auction-hours", "auction-rarity", "auction-buyout"].forEach(id => byId(id).addEventListener("input", auctionEstimate));
   document.addEventListener("visibilitychange", () => { if (!document.hidden) refresh(); });
   refresh(); setInterval(refresh, 60000);
 })();

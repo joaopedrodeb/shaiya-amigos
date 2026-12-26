@@ -24,13 +24,28 @@
       <div class="economy-cards">
         <article class="panel"><p class="eyebrow" id="economy-kind">Taxa do dia</p><h2 id="economy-rate">—</h2><p id="economy-day"></p></article>
         <article class="panel"><p class="eyebrow">Unidades negociadas ontem</p><h2 id="economy-units">—</h2><p id="economy-transactions"></p></article>
-        <article class="panel"><p class="eyebrow">Preço de hoje</p><h2 id="economy-price-factor">—</h2><p>Do preço-base no chat e na contratação de mercenários.</p></article>
+        <article class="panel"><p class="eyebrow">Chat e mercenários</p><h2 id="economy-price-factor">—</h2><p>Percentual do preço-base que você paga nesses serviços. Este fator não é o teto de compra do leilão.</p></article>
       </div>
       <section class="panel economy-block" aria-labelledby="simulator-title">
-        <h2 id="simulator-title">Planeje sua próxima compra</h2>
+        <h2 id="simulator-title">Simulador do chat e dos mercenários</h2>
         <label for="economy-base">Preço-base em ouro</label><input id="economy-base" type="number" min="1" max="4000000000" step="1" value="1000000" inputmode="numeric">
         <p>Preço estimado hoje: <strong id="economy-estimate">—</strong></p>
         <p class="economy-note">A taxa divide o preço-base: em 120%, o preço fica cerca de 16,7% menor; em 200%, cai pela metade. O valor mostrado pelo bot na confirmação é o que vale.</p>
+      </section>
+      <section class="panel economy-block" aria-labelledby="auction-simulator-title">
+        <h2 id="auction-simulator-title">Leilão: quanto o bot aceita pagar?</h2>
+        <p>O teto usa o <strong>preço de compra mostrado no tooltip do item</strong>, multiplicado pela taxa do dia. O bot compara esse teto com <strong>Compra agora</strong>, não com o lance inicial.</p>
+        <div class="auction-inputs">
+          <label>Preço de compra do tooltip por unidade<input id="auction-base" type="number" min="1" max="4000000000" step="1" value="1576800" inputmode="numeric"></label>
+          <label>Quantidade do anúncio<input id="auction-count" type="number" min="1" max="255" step="1" value="1" inputmode="numeric"></label>
+          <label>Raridade<select id="auction-rarity"><option value="0">Comum / Heroico / Atroz</option><option value="20">Lendário (+20 pontos)</option><option value="40">Deusa (+40 pontos)</option></select></label>
+          <label>Horas completas anunciadas<input id="auction-hours" type="number" min="0" max="168" step="1" value="0" inputmode="numeric"></label>
+          <label>Valor de Compra agora do lote<input id="auction-buyout" type="number" min="500" max="4000000000" step="1" value="840000" inputmode="numeric"></label>
+        </div>
+        <p>Percentual considerado: <strong id="auction-rate">—</strong></p>
+        <p>Teto de compra do lote: <strong id="auction-ceiling">—</strong></p>
+        <p id="auction-result" role="status"></p>
+        <p class="economy-note">Cada hora completa soma 20 pontos; Lendário soma 20 e Deusa soma 40, até 200%. A compra exige anúncio ativo e um jogador real no mundo. Itens sem preço de compra cadastrado não recebem avaliação automática.</p>
       </section>
       <section class="panel economy-block" aria-labelledby="chart-title">
         <h2 id="chart-title">O movimento dos últimos 14 dias</h2>
@@ -48,7 +63,7 @@
         <li>Sábados e domingos são dias bônus: 190–200%.</li>
         <li>Uma vez entre segunda e sexta há um dia negro: 2–5%. Nesse dia, os preços do chat e dos mercenários sobem bastante.</li>
       </ul>
-      <p>No leilão, a taxa é o teto que o bot considera sobre o valor de venda ao NPC. Cada hora completa de espera soma 20 pontos, itens Lendários somam 20 e Deusa somam 40, até o limite final de 200%.</p>
+      <p>No leilão, a taxa é o teto que o bot considera sobre o preço de compra exibido no tooltip. Cada hora completa de espera soma 20 pontos, itens Lendários somam 20 e Deusa somam 40, até o limite final de 200%.</p>
       <p class="economy-note">Os números contam unidades, não jogadores. Não são exibidos nomes, contas ou negociações privadas. As estatísticas são atualizadas periodicamente; dados antigos não são apresentados como taxa de hoje.</p>
     </section>
   </main>
