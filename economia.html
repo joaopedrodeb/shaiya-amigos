@@ -1,71 +1,11 @@
 <!doctype html>
-<html lang="pt-BR">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#11120e">
-  <meta name="referrer" content="no-referrer">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self' https:; base-uri 'self'; object-src 'none'">
-  <title>Economia do dia — Shaiya Amigos</title>
-  <link rel="stylesheet" href="styles.css?v=4">
-  <link rel="stylesheet" href="economia.css?v=2">
-  <script src="config.js?v=3"></script>
-  <script defer src="economia.js?v=2"></script>
-</head>
-<body>
-  <header class="site-header">
-    <a class="brand" href="index.html"><span class="brand-mark" aria-hidden="true">✦</span><span>Shaiya <i>Amigos</i></span></a>
-    <nav aria-label="Navegação principal"><a href="index.html">Home</a><a href="index.html#download">Download</a><a href="economia.html" aria-current="page">Economia</a></nav>
-  </header>
-  <main class="economy-main">
-    <div class="section-heading"><p class="eyebrow">O mercado também tem suas estações</p><h1>Economia do dia</h1><p>Uma taxa para todo o reino, atualizada à meia-noite de São Paulo.</p></div>
-    <p id="economy-status" role="status" aria-live="polite">Consultando a taxa publicada pelo servidor…</p>
-    <section id="economy-data" hidden>
-      <div class="economy-cards">
-        <article class="panel"><p class="eyebrow" id="economy-kind">Taxa do dia</p><h2 id="economy-rate">—</h2><p id="economy-day"></p></article>
-        <article class="panel"><p class="eyebrow">Unidades negociadas ontem</p><h2 id="economy-units">—</h2><p id="economy-transactions"></p></article>
-        <article class="panel"><p class="eyebrow">Chat e mercenários</p><h2 id="economy-price-factor">—</h2><p>Percentual do preço-base que você paga nesses serviços. Este fator não é o teto de compra do leilão.</p></article>
-      </div>
-      <section class="panel economy-block" aria-labelledby="simulator-title">
-        <h2 id="simulator-title">Simulador do chat e dos mercenários</h2>
-        <label for="economy-base">Preço-base em ouro</label><input id="economy-base" type="number" min="1" max="4000000000" step="1" value="1000000" inputmode="numeric">
-        <p>Preço estimado hoje: <strong id="economy-estimate">—</strong></p>
-        <p class="economy-note">A taxa divide o preço-base: em 120%, o preço fica cerca de 16,7% menor; em 200%, cai pela metade. O valor mostrado pelo bot na confirmação é o que vale.</p>
-      </section>
-      <section class="panel economy-block" aria-labelledby="auction-simulator-title">
-        <h2 id="auction-simulator-title">Leilão: quanto o bot aceita pagar?</h2>
-        <p>O teto usa o <strong>preço de compra mostrado no tooltip do item</strong>, multiplicado pela taxa do dia. O bot compara esse teto com <strong>Compra agora</strong>, não com o lance inicial.</p>
-        <div class="auction-inputs">
-          <label>Preço de compra do tooltip por unidade<input id="auction-base" type="number" min="1" max="4000000000" step="1" value="1576800" inputmode="numeric"></label>
-          <label>Quantidade do anúncio<input id="auction-count" type="number" min="1" max="255" step="1" value="1" inputmode="numeric"></label>
-          <label>Raridade<select id="auction-rarity"><option value="0">Comum / Heroico / Atroz</option><option value="20">Lendário (+20 pontos)</option><option value="40">Deusa (+40 pontos)</option></select></label>
-          <label>Horas completas anunciadas<input id="auction-hours" type="number" min="0" max="168" step="1" value="0" inputmode="numeric"></label>
-          <label>Valor de Compra agora do lote<input id="auction-buyout" type="number" min="500" max="4000000000" step="1" value="840000" inputmode="numeric"></label>
-        </div>
-        <p>Percentual considerado: <strong id="auction-rate">—</strong></p>
-        <p>Teto de compra do lote: <strong id="auction-ceiling">—</strong></p>
-        <p id="auction-result" role="status"></p>
-        <p class="economy-note">Cada hora completa soma 20 pontos; Lendário soma 20 e Deusa soma 40, até 200%. A compra exige anúncio ativo e um jogador real no mundo. Itens sem preço de compra cadastrado não recebem avaliação automática.</p>
-      </section>
-      <section class="panel economy-block" aria-labelledby="chart-title">
-        <h2 id="chart-title">O movimento dos últimos 14 dias</h2>
-        <p>Unidades compradas e vendidas pelos bots. Selecione uma barra para ver os detalhes do dia.</p>
-        <div class="economy-chart"><svg id="economy-chart" viewBox="0 0 840 250" role="img" aria-labelledby="chart-title chart-description"><desc id="chart-description">Quantidade diária de unidades negociadas. Os mesmos números estão disponíveis na tabela.</desc></svg></div>
-        <p id="economy-chart-detail" role="status">Selecione um dia no gráfico.</p>
-        <div class="economy-table"><table><caption>Histórico de negociações</caption><thead><tr><th scope="col">Dia</th><th scope="col">Unidades</th><th scope="col">Transações</th><th scope="col">Leilão</th><th scope="col">Chat</th><th scope="col">Taxa</th></tr></thead><tbody id="economy-history"></tbody></table></div>
-      </section>
-    </section>
-    <section class="panel economy-block">
-      <h2>Como a taxa é definida</h2>
-      <ul class="economy-rules">
-        <li>Mais de 8 unidades negociadas ontem: taxa de 40–60%.</li>
-        <li>De 1 a 8 unidades: 60–80%. Nenhuma unidade: 80–120%.</li>
-        <li>Sábados e domingos são dias bônus: 190–200%.</li>
-        <li>Uma vez entre segunda e sexta há um dia negro: 2–5%. Nesse dia, os preços do chat e dos mercenários sobem bastante.</li>
-      </ul>
-      <p>No leilão, a taxa é o teto que o bot considera sobre o preço de compra exibido no tooltip. Cada hora completa de espera soma 20 pontos, itens Lendários somam 20 e Deusa somam 40, até o limite final de 200%.</p>
-      <p class="economy-note">Os números contam unidades, não jogadores. Não são exibidos nomes, contas ou negociações privadas. As estatísticas são atualizadas periodicamente; dados antigos não são apresentados como taxa de hoje.</p>
-    </section>
-  </main>
-</body>
-</html>
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self' https:; base-uri 'self'; object-src 'none'"><title>Tesouro público — Shaiya Amigos</title><link rel="stylesheet" href="styles.css?v=4"><link rel="stylesheet" href="tesouro.css?v=109"><script src="config.js?v=3"></script><script defer src="tesouro.js?v=109"></script></head><body>
+<header class="site-header"><a class="brand" href="index.html">Shaiya Amigos</a><nav aria-label="Navegação"><a href="index.html">Home</a><a href="tesouro.html" aria-current="page">Tesouro público</a></nav></header>
+<main class="treasury"><p class="eyebrow">Contas abertas, preços explicados</p><h1>Tesouro público</h1><p>Serviços abastecem os cofres. Compras públicas usam esse saldo, sem criar ouro.</p><p id="status" role="status" aria-live="polite">Consultando as contas publicadas pelo servidor…</p>
+<section id="report" hidden><div class="toolbar"><label for="faction">Consultar facção</label><select id="faction"><option value="all">Luz e Fúria</option><option value="0">Aliança da Luz</option><option value="1">União da Fúria</option></select><button id="refresh" type="button">Atualizar</button></div><div id="accounts" class="accounts"></div>
+<section class="panel"><h2>Movimentação de hoje</h2><div id="totals" class="metrics"></div><p>Capital inicial: 4 bilhões por facção. Saldos podem crescer. Depósitos e valores reservados para jogadores não são receita disponível.</p></section>
+<section class="panel"><h2>Quanto isso muda no jogo?</h2><p>O preço natural é o valor que já existia na implantação. <strong>1× mantém esse valor.</strong> Serviços e compras públicas têm fatores separados.</p><label for="base">Preço ou referência natural em ouro</label><input id="base" inputmode="numeric" pattern="[0-9]+" value="1000000"><div id="estimate" aria-live="polite"></div><p>Estimativa. Descontos, quantidade, raridade, tempo de anúncio, limites e saldo também podem influenciar a operação. O preço confirmado no jogo é o que vale.</p></section>
+<section class="panel"><h2>Evolução dos cofres</h2><p>Fechamentos diários e saldo parcial de hoje. Selecione um ponto para consultar o valor.</p><svg id="chart" viewBox="0 0 820 250" role="img" aria-labelledby="chart-title chart-desc"><title id="chart-title">Saldo por dia</title><desc id="chart-desc">Luz em dourado e Fúria em azul. Valores exatos também constam no histórico.</desc></svg><p id="chart-detail" aria-live="polite"></p></section>
+<section class="panel"><h2>De onde veio e para onde foi</h2><p>Operações concluídas hoje, sem capital inicial e custódia.</p><div class="table-scroll"><table><thead><tr><th>Facção</th><th>Serviço</th><th>Transações</th><th>Unidades</th><th>Receita</th><th>Despesa</th></tr></thead><tbody id="services"></tbody></table></div><p id="empty" hidden>Nenhuma movimentação registrada hoje nesta seleção.</p></section>
+<section class="panel"><h2>Balanços diários</h2><div class="table-scroll"><table><thead><tr><th>Dia</th><th>Facção</th><th>Abertura</th><th>Receita</th><th>Despesa</th><th>Saldo</th><th>Situação</th></tr></thead><tbody id="history"></tbody></table></div></section>
+<details class="panel"><summary>Como os preços são ajustados?</summary><p>Menos recursos encarecem serviços e reduzem o teto de compras públicas; mais recursos fazem o movimento inverso. Os ajustes são graduais. Uma operação ou movimento líquido de 400 milhões em cinco minutos dispara recálculo imediato e aviso urgente com a variação real.</p><p>O fechamento diário não reinicia os cofres. O governo só compra com saldo. Entre jogadores, apenas a comissão pertence ao Tesouro. Ouro de mobs e missões continua sendo emissão externa.</p></details></section></main></body></html>
